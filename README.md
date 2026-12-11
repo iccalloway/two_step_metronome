@@ -31,7 +31,8 @@ On the server, from this folder:
 docker compose up -d --build
 ```
 
-Add the block from `Caddyfile.example` to Caddy's config (with your domain) and reload Caddy:
+Add the lines from `Caddyfile.example` inside the `iccalloway.info` block of Caddy's config,
+then reload Caddy. The app is then at https://iccalloway.info/two_step/.
 
 ```bash
 sudo systemctl reload caddy

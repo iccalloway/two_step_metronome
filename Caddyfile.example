@@ -1,8 +1,13 @@
-# Add to the server's Caddyfile; replace the domain with yours.
-# Caddy gets the HTTPS certificate automatically.
-twostep.example.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:8771
-	# If Caddy runs in Docker on the shared network, use instead:
-	# reverse_proxy metronome:8080
-}
+# Add these lines inside the existing `iccalloway.info { ... }` block,
+# alongside the /dcc_streams and /tidewater routes.
+# handle_path strips the /two_step prefix before proxying, so the container
+# serves the page at / as usual.
+
+    redir /two_step /two_step/
+    handle_path /two_step/* {
+        reverse_proxy localhost:8771
+    }
+
+# To put it behind the same login as the others, add its paths to the
+# @private matcher:
+#   @private path /dcc_streams /dcc_streams/* /tidewater /tidewater/* /two_step /two_step/*
