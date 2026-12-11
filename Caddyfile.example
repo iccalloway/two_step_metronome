@@ -1,0 +1,8 @@
+# Add to the server's Caddyfile; replace the domain with yours.
+# Caddy gets the HTTPS certificate automatically.
+twostep.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8771
+	# If Caddy runs in Docker on the shared network, use instead:
+	# reverse_proxy metronome:8080
+}

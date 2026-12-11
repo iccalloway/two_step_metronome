@@ -1,0 +1,5 @@
+.git
+.claude
+*.md
+compose.yaml
+Caddyfile.example

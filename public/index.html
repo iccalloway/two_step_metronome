@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Two-Step Metronome</title>
+<style>
+  :root {
+    --bg: #1d1a17; --panel: #2a2622; --ink: #f3ece2; --muted: #a89f93;
+    --accent: #e0a83a; --slow: #c4623a; --line: #3d3731;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, sans-serif;
+    background: var(--bg); color: var(--ink);
+    display: flex; justify-content: center; padding: 24px 16px;
+  }
+  main { width: 100%; max-width: 720px; display: grid; gap: 16px; }
+  h1 { margin: 0; font-size: 1.6rem; letter-spacing: .02em; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  h2 { margin: 0 0 12px; font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
+
+  .steps { display: grid; grid-template-columns: 1fr 1fr 2fr 2fr; gap: 8px; margin-bottom: 18px; }
+  .step {
+    border-radius: 10px; border: 2px solid var(--line);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.3rem; font-weight: 700; color: var(--muted);
+    transition: background .06s, color .06s, border-color .06s;
+  }
+  .step.quick { aspect-ratio: 1; font-size: .95rem; letter-spacing: .08em; }
+  .step.quick span { transform: rotate(-45deg); }
+  .step.on.quick { background: var(--accent); border-color: var(--accent); color: #1d1a17; }
+  .step.on.slow  { background: var(--slow);   border-color: var(--slow);   color: #fff; }
+
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .row + .row { margin-top: 14px; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    background: var(--line); color: var(--ink); border: 0; border-radius: 8px; padding: 10px 16px;
+  }
+  button:hover { filter: brightness(1.2); }
+  button.primary { background: var(--accent); color: #1d1a17; min-width: 110px; }
+  .offset { min-width: 6ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
+  button.both { width: 100%; padding: 16px; font-size: 1.1rem; }
+  input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
+
+  /* BPM slider: track + fill + handle with value bubble + ticks */
+  .bpm-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .bpm-row > button { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 1.3rem; flex: none; }
+  .bpm-slider {
+    position: relative; flex: 1; height: 120px; cursor: pointer; touch-action: none;
+    outline: none; --pct: 50%;
+  }
+  .bpm-slider .track {
+    position: absolute; left: 0; right: 0; top: 66px; height: 12px;
+    border-radius: 6px; background: var(--bg); border: 1px solid var(--line);
+  }
+  .bpm-slider .fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: var(--pct);
+    border-radius: 6px; background: var(--accent);
+  }
+  .bpm-slider .ticks { position: absolute; left: 0; right: 0; top: 84px; height: 30px; pointer-events: none; }
+  .tick { position: absolute; top: 0; width: 1px; height: 5px; background: var(--muted); opacity: .5; transform: translateX(-50%); }
+  .tick.major { height: 10px; width: 2px; opacity: 1; }
+  .tick-label { position: absolute; top: 13px; transform: translateX(-50%); font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bpm-slider .handle {
+    position: absolute; top: 72px; left: var(--pct);
+    width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+    background: var(--ink); border: 3px solid var(--accent); box-shadow: 0 2px 6px rgba(0,0,0,.4);
+  }
+  .bpm-slider:focus-visible .handle { box-shadow: 0 0 0 4px rgba(224,168,58,.45); }
+  .bubble {
+    position: absolute; bottom: 38px; left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); border-radius: 10px; padding: 4px 12px;
+    display: flex; align-items: baseline; gap: 4px; white-space: nowrap;
+  }
+  .bubble::after {
+    content: ""; position: absolute; top: 100%; left: 50%; margin-left: -7px;
+    border: 7px solid transparent; border-top-color: var(--ink);
+  }
+  .bubble span { font-size: 1.8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bubble small { font-size: .75rem; font-weight: 600; opacity: .7; }
+  input[type=text] {
+    flex: 1; min-width: 200px; font: inherit; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+  }
+  label { color: var(--muted); font-size: .9rem; }
+  .hint { color: var(--muted); font-size: .85rem; margin: 10px 0 0; }
+  #playerWrap { margin-top: 14px; aspect-ratio: 16/9; background: #000; border-radius: 8px; overflow: hidden; display: none; }
+  #playerWrap iframe, #player { width: 100%; height: 100%; }
+  .err { color: #ff8a70; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Two-Step Metronome</h1>
+
+  <section>
+    <h2>Metronome</h2>
+    <div class="steps">
+      <div class="step quick" data-i="0"><span>QUICK</span></div>
+      <div class="step quick" data-i="1"><span>QUICK</span></div>
+      <div class="step slow"  data-i="2"><span>SLOW</span></div>
+      <div class="step slow"  data-i="3"><span>SLOW</span></div>
+    </div>
+
+    <div class="row">
+      <button id="playBtn" class="primary">▶ Play</button>
+      <button id="tap" title="Tap once on each slow step">Tap the slows</button>
+    </div>
+
+    <div class="bpm-row">
+      <button id="minus" aria-label="Decrease BPM">−</button>
+      <div class="bpm-slider" id="bpmSlider" role="slider" tabindex="0"
+           aria-label="Tempo" aria-valuemin="60" aria-valuemax="300" aria-valuenow="180">
+        <div class="track"><div class="fill" id="bpmFill"></div></div>
+        <div class="ticks" id="bpmTicks"></div>
+        <div class="handle" id="bpmHandle">
+          <div class="bubble"><span id="bpmNum">180</span><small>BPM</small></div>
+        </div>
+      </div>
+      <button id="plus" aria-label="Increase BPM">+</button>
+    </div>
+
+    <div class="row">
+      <label for="vol">Click volume</label>
+      <input type="range" id="vol" min="0" max="100" value="70">
+    </div>
+  </section>
+
+  <section>
+    <h2>Music (YouTube)</h2>
+    <div class="row">
+      <input type="text" id="ytUrl" placeholder="Paste a YouTube link or video ID">
+      <button id="loadYt">Load</button>
+    </div>
+    <div class="row">
+      <label for="ytVol">Video volume</label>
+      <input type="range" id="ytVol" min="0" max="100" value="80">
+    </div>
+    <div class="row">
+      <label>Line up clicks</label>
+      <button id="nudgeEarly" title="Shift clicks 10 ms earlier ([ key). Shift-click for 50 ms.">◀ Earlier</button>
+      <span class="offset" id="offsetNum">0 ms</span>
+      <button id="nudgeLate" title="Shift clicks 10 ms later (] key). Shift-click for 50 ms.">Later ▶</button>
+      <button id="nudgeReset">Reset</button>
+    </div>
+    <p class="hint" id="ytMsg">Set the tempo by tapping the slows, then use “Play both” below.</p>
+    <div id="playerWrap"><div id="player"></div></div>
+  </section>
+
+  <button id="bothBtn" class="primary both">▶ Play both</button>
+</main>
+
+<script>
+// ---------- Metronome (Web Audio, look-ahead scheduling) ----------
+const PATTERN = [
+  { kind: 'quick', beats: 1 },
+  { kind: 'quick', beats: 1 },
+  { kind: 'slow',  beats: 2 },
+  { kind: 'slow',  beats: 2 },
+];
+const LOOKAHEAD_MS = 25, SCHEDULE_AHEAD = 0.12;
+
+let ctx = null, master = null;
+let bpm = 180, playing = false, offsetMs = 0;
+let stepIdx = 0, nextTime = 0;
+const visualQueue = [];
+
+const $ = id => document.getElementById(id);
+const stepEls = [...document.querySelectorAll('.step')];
+
+function ensureAudio() {
+  if (!ctx) {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain();
+    master.gain.value = $('vol').value / 100;
+    master.connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+}
+
+function playSound(kind, t) {
+  // Quick: short bright tick. Slow: lower, rounder thump.
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  const quick = kind === 'quick';
+  osc.type = quick ? 'square' : 'triangle';
+  osc.frequency.setValueAtTime(quick ? 1400 : 520, t);
+  if (!quick) osc.frequency.exponentialRampToValueAtTime(260, t + 0.15);
+  const dur = quick ? 0.04 : 0.18;
+  const peak = quick ? 0.35 : 0.9;
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(master);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+}
+
+function advance() {
+  nextTime += PATTERN[stepIdx].beats * (60 / bpm);
+  stepIdx = (stepIdx + 1) % PATTERN.length;
+}
+
+function scheduler() {
+  // If the timer was delayed (throttled tab, busy page), skip clicks whose time
+  // has passed instead of playing them all at once. The beat grid is unchanged.
+  while (nextTime < ctx.currentTime) advance();
+  while (nextTime < ctx.currentTime + SCHEDULE_AHEAD) {
+    playSound(PATTERN[stepIdx].kind, nextTime);
+    visualQueue.push({ i: stepIdx, t: nextTime });
+    advance();
+  }
+}
+
+// The look-ahead tick runs in a Web Worker: browsers throttle timers in
+// background tabs far less inside workers than on the page itself.
+const tickWorker = new Worker(URL.createObjectURL(new Blob([`
+  let id = null;
+  onmessage = e => {
+    clearInterval(id);
+    if (e.data === 'start') id = setInterval(() => postMessage('tick'), ${LOOKAHEAD_MS});
+  };
+`], { type: 'text/javascript' })));
+tickWorker.onmessage = () => { if (playing) scheduler(); };
+
+function draw() {
+  if (!playing) return;
+  let current = null;
+  while (visualQueue.length && visualQueue[0].t <= ctx.currentTime) current = visualQueue.shift();
+  if (current) stepEls.forEach((el, i) => el.classList.toggle('on', i === current.i));
+  requestAnimationFrame(draw);
+}
+
+function start() {
+  ensureAudio();
+  if (playing) return;
+  playing = true;
+  stepIdx = 0;
+  // Apply the saved nudge offset. If it's so early that the first click would be
+  // in the past, start one full pattern (6 beats) later to keep the same alignment.
+  nextTime = ctx.currentTime + 0.06 + offsetMs / 1000;
+  while (nextTime < ctx.currentTime + 0.02) nextTime += 6 * 60 / bpm;
+  visualQueue.length = 0;
+  scheduler();
+  tickWorker.postMessage('start');
+  requestAnimationFrame(draw);
+  $('playBtn').textContent = '❚❚ Pause';
+}
+
+function stop() {
+  playing = false;
+  tickWorker.postMessage('stop');
+  stepEls.forEach(el => el.classList.remove('on'));
+  $('playBtn').textContent = '▶ Play';
+}
+
+// ---------- BPM slider ----------
+const MIN_BPM = 60, MAX_BPM = 300;
+const slider = $('bpmSlider');
+
+(function buildTicks() {
+  const ticks = $('bpmTicks');
+  for (let v = MIN_BPM; v <= MAX_BPM; v += 10) {
+    const pct = (v - MIN_BPM) / (MAX_BPM - MIN_BPM) * 100;
+    const major = v % 60 === 0;
+    ticks.insertAdjacentHTML('beforeend',
+      `<div class="tick${major ? ' major' : ''}" style="left:${pct}%"></div>` +
+      (major ? `<div class="tick-label" style="left:${pct}%">${v}</div>` : ''));
+  }
+})();
+
+function setBpm(v) {
+  bpm = Math.max(MIN_BPM, Math.min(MAX_BPM, Math.round(v)));
+  slider.style.setProperty('--pct', (bpm - MIN_BPM) / (MAX_BPM - MIN_BPM) * 100 + '%');
+  slider.setAttribute('aria-valuenow', bpm);
+  $('bpmNum').textContent = bpm;
+}
+setBpm(bpm);
+
+function bpmFromPointer(e) {
+  const r = slider.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  return MIN_BPM + pct * (MAX_BPM - MIN_BPM);
+}
+slider.addEventListener('pointerdown', e => {
+  slider.setPointerCapture(e.pointerId);
+  slider.focus();
+  setBpm(bpmFromPointer(e));
+});
+slider.addEventListener('pointermove', e => {
+  if (slider.hasPointerCapture(e.pointerId)) setBpm(bpmFromPointer(e));
+});
+slider.addEventListener('keydown', e => {
+  const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
+  if (step) { e.preventDefault(); e.stopPropagation(); setBpm(bpm + step); }
+  else if (e.key === 'Home') { e.preventDefault(); setBpm(MIN_BPM); }
+  else if (e.key === 'End') { e.preventDefault(); setBpm(MAX_BPM); }
+});
+
+$('playBtn').onclick = () => playing ? stop() : start();
+$('minus').onclick = () => setBpm(bpm - 1);
+$('plus').onclick = () => setBpm(bpm + 1);
+$('vol').oninput = e => { if (master) master.gain.value = e.target.value / 100; };
+
+// Tap tempo: average the intervals of the last few taps.
+let taps = [];
+function tap() {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(now);
+  if (taps.length > 8) taps.shift();
+  if (taps.length >= 2) {
+    const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+    // Taps mark the slows; a slow is 2 beats, so BPM is twice the tap rate.
+    setBpm(2 * 60000 / avg);
+  }
+}
+$('tap').onclick = tap;
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') return;
+  if (e.code === 'Space') { e.preventDefault(); playing ? stop() : start(); }
+  else if (e.code === 'ArrowUp') { e.preventDefault(); setBpm(bpm + 1); }
+  else if (e.code === 'ArrowDown') { e.preventDefault(); setBpm(bpm - 1); }
+  else if (e.key === 't' || e.key === 'T') tap();
+  else if (e.key === '[') nudge(e.shiftKey ? -50 : -10);
+  else if (e.key === ']') nudge(e.shiftKey ? 50 : 10);
+});
+
+// Nudge: shift the beat grid earlier/later without changing tempo.
+// Clicks already booked (the next ~120 ms) play as booked; the shift applies after them.
+function nudge(ms) {
+  offsetMs += ms;
+  if (playing) nextTime += ms / 1000;
+  $('offsetNum').textContent = (offsetMs > 0 ? '+' : '') + offsetMs + ' ms';
+}
+$('nudgeEarly').onclick = e => nudge(e.shiftKey ? -50 : -10);
+$('nudgeLate').onclick = e => nudge(e.shiftKey ? 50 : 10);
+$('nudgeReset').onclick = () => nudge(-offsetMs);
+
+// ---------- YouTube ----------
+let player = null, ytReady = false, pendingId = null;
+
+window.onYouTubeIframeAPIReady = () => {
+  ytReady = true;
+  if (pendingId) createPlayer(pendingId);
+};
+(function loadYtApi() {
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  document.head.appendChild(s);
+})();
+
+function parseYouTubeId(input) {
+  input = input.trim();
+  if (/^[\w-]{11}$/.test(input)) return input;
+  try {
+    const u = new URL(input);
+    if (u.hostname.includes('youtu.be')) return u.pathname.slice(1, 12);
+    if (u.searchParams.get('v')) return u.searchParams.get('v');
+    const m = u.pathname.match(/\/(embed|shorts|live)\/([\w-]{11})/);
+    if (m) return m[2];
+  } catch {}
+  return null;
+}
+
+function createPlayer(id) {
+  $('playerWrap').style.display = 'block';
+  if (player) { player.cueVideoById(id); return; }
+  player = new YT.Player('player', {
+    videoId: id,
+    playerVars: { playsinline: 1, rel: 0 },
+    events: {
+      onReady: () => player.setVolume(+$('ytVol').value),
+      onStateChange: onVideoState,
+      onError: e => msg(`YouTube couldn't play this video (error ${e.data}). Some videos block embedding; try another upload.`, true),
+    },
+  });
+}
+
+function msg(text, isErr) {
+  $('ytMsg').textContent = text;
+  $('ytMsg').classList.toggle('err', !!isErr);
+}
+
+$('loadYt').onclick = () => {
+  const id = parseYouTubeId($('ytUrl').value);
+  if (!id) return msg("That doesn't look like a YouTube link.", true);
+  msg('');
+  if (ytReady) createPlayer(id); else pendingId = id;
+};
+$('ytUrl').addEventListener('keydown', e => { if (e.key === 'Enter') $('loadYt').click(); });
+$('ytVol').oninput = e => { if (player && player.setVolume) player.setVolume(+e.target.value); };
+
+function videoPlaying() {
+  return player && player.getPlayerState && player.getPlayerState() === YT.PlayerState.PLAYING;
+}
+// "Play both" starts the video first and starts the clicks only once YouTube
+// reports the video is actually playing, so buffering delay doesn't offset them.
+let waitingForVideo = false;
+function onVideoState(e) {
+  if (waitingForVideo && e.data === YT.PlayerState.PLAYING) {
+    waitingForVideo = false;
+    start();
+  }
+  syncBothButton();
+}
+function syncBothButton() {
+  $('bothBtn').textContent = waitingForVideo ? 'Starting…'
+    : (playing || videoPlaying()) ? '❚❚ Pause both' : '▶ Play both';
+}
+$('bothBtn').onclick = () => {
+  if (waitingForVideo || playing || videoPlaying()) {
+    waitingForVideo = false;
+    stop();
+    if (player && player.pauseVideo) player.pauseVideo();
+  } else if (player && player.playVideo) {
+    ensureAudio(); // unlock audio during the click, before the async start
+    waitingForVideo = true;
+    player.playVideo();
+  } else {
+    start();
+  }
+  syncBothButton();
+};
+$('playBtn').addEventListener('click', syncBothButton);
+</script>
+</body>
+</html>

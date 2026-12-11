@@ -1,0 +1,29 @@
+services:
+  metronome:
+    build: .
+    image: two-step-metronome:latest
+    container_name: two-step-metronome
+    restart: unless-stopped
+    # Caddy on the host proxies to this port. It is bound to localhost only,
+    # so the container isn't reachable from outside except through Caddy.
+    ports:
+      - "127.0.0.1:8771:8080"
+    # Hardening: nothing in the container needs to write except nginx's temp files.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+# If Caddy runs in Docker instead of on the host: remove `ports` above,
+# uncomment the lines below, attach Caddy to the same network, and point
+# Caddy at `metronome:8080` instead of `127.0.0.1:8771`.
+#
+#    networks:
+#      - caddy
+#
+# networks:
+#   caddy:
+#     external: true
