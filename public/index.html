@@ -92,6 +92,8 @@
   .err { color: #ff8a70; }
   .delay-head { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
   .vol-row { margin-top: 14px; }
+  /* Video delay and volume only appear once a video is loaded. */
+  body:not(.has-video) .video-only { display: none; }
   .delay-head button { padding: 6px 12px; font-size: .85rem; }
 </style>
 </head>
@@ -144,11 +146,11 @@
       <input type="text" id="ytUrl" placeholder="Paste a YouTube link or video ID">
       <button id="loadYt">Load</button>
     </div>
-    <div class="delay-head">
+    <div class="delay-head video-only">
       <label id="delayLabel" title="Clicks land before the music? Increase it. After? Decrease it. ([ and ] keys)">Video delay</label>
       <button id="delayReset">Reset</button>
     </div>
-    <div class="slider-row">
+    <div class="slider-row video-only">
       <button id="delayMinus" aria-label="Decrease video delay">−</button>
       <div class="slider" id="delaySlider" role="slider" tabindex="0"
            aria-labelledby="delayLabel" aria-valuemin="-500" aria-valuemax="500" aria-valuenow="0">
@@ -162,7 +164,7 @@
     </div>
     <p class="hint" id="ytMsg">Clicks start and stop with the video.</p>
     <div id="playerWrap"><div id="player"></div></div>
-    <div class="row vol-row">
+    <div class="row vol-row video-only">
       <label for="ytVol">Video volume</label>
       <input type="range" id="ytVol" min="0" max="100" value="80">
     </div>
@@ -426,6 +428,7 @@ function parseYouTubeId(input) {
 
 function createPlayer(id) {
   $('playerWrap').style.display = 'block';
+  document.body.classList.add('has-video');
   anchorVT = null; // new song: the pattern starts wherever it first plays
   if (player) { player.cueVideoById(id); return; }
   player = new YT.Player('player', {
