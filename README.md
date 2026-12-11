@@ -1,12 +1,14 @@
 # Two-Step Metronome
 
 A single-page two-step (quick-quick-slow-slow) metronome with tap tempo and a YouTube player.
-All of it lives in `public/index.html`: plain HTML, CSS and JavaScript, no build step.
+The app lives in `public/`: plain HTML, CSS and JavaScript, no build step.
 
 ## Layout
 
 ```
-public/index.html    the app
+public/index.html    page markup
+public/styles.css    styles
+public/app.js        metronome, sliders, YouTube player and video sync
 nginx.conf           static file server config (port 8080, /healthz)
 Dockerfile           nginx (non-root) image serving public/
 compose.yaml         runs the container, bound to 127.0.0.1:8771
