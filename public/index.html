@@ -43,34 +43,33 @@
   }
   button:hover { filter: brightness(1.2); }
   button.primary { background: var(--accent); color: #1d1a17; min-width: 110px; }
-  .offset { min-width: 6ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
   input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
 
-  /* BPM slider: track + fill + handle with value bubble + ticks */
-  .bpm-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
-  .bpm-row > button { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 1.3rem; flex: none; }
-  .bpm-slider {
+  /* Sliders (tempo, video delay): track + fill + handle with value bubble + ticks */
+  .slider-row { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+  .slider-row > button { width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 1.3rem; flex: none; }
+  .slider {
     position: relative; flex: 1; height: 120px; cursor: pointer; touch-action: none;
     outline: none; --pct: 50%;
   }
-  .bpm-slider .track {
+  .slider .track {
     position: absolute; left: 0; right: 0; top: 66px; height: 12px;
     border-radius: 6px; background: var(--bg); border: 1px solid var(--line);
   }
-  .bpm-slider .fill {
-    position: absolute; left: 0; top: 0; bottom: 0; width: var(--pct);
+  .slider .fill {
+    position: absolute; top: 0; bottom: 0; left: var(--fill-left, 0); width: var(--fill-width, var(--pct));
     border-radius: 6px; background: var(--accent);
   }
-  .bpm-slider .ticks { position: absolute; left: 0; right: 0; top: 84px; height: 30px; pointer-events: none; }
+  .slider .ticks { position: absolute; left: 0; right: 0; top: 84px; height: 30px; pointer-events: none; }
   .tick { position: absolute; top: 0; width: 1px; height: 5px; background: var(--muted); opacity: .5; transform: translateX(-50%); }
   .tick.major { height: 10px; width: 2px; opacity: 1; }
   .tick-label { position: absolute; top: 13px; transform: translateX(-50%); font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-  .bpm-slider .handle {
+  .slider .handle {
     position: absolute; top: 72px; left: var(--pct);
     width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
     background: var(--ink); border: 3px solid var(--accent); box-shadow: 0 2px 6px rgba(0,0,0,.4);
   }
-  .bpm-slider:focus-visible .handle { box-shadow: 0 0 0 4px rgba(224,168,58,.45); }
+  .slider:focus-visible .handle { box-shadow: 0 0 0 4px rgba(224,168,58,.45); }
   .bubble {
     position: absolute; bottom: 38px; left: 50%; transform: translateX(-50%);
     background: var(--ink); color: var(--bg); border-radius: 10px; padding: 4px 12px;
@@ -91,7 +90,9 @@
   #playerWrap { margin-top: 14px; aspect-ratio: 16/9; background: #000; border-radius: 8px; overflow: hidden; display: none; }
   #playerWrap iframe, #player { width: 100%; height: 100%; }
   .err { color: #ff8a70; }
-  .delay-row { margin-top: 14px; }
+  .delay-head { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; }
+  .vol-row { margin-top: 14px; }
+  .delay-head button { padding: 6px 12px; font-size: .85rem; }
 </style>
 </head>
 <body>
@@ -115,16 +116,16 @@
 
     <div class="row">
       <button id="playBtn" class="primary">▶ Play</button>
-      <button id="tap" title="Tap once on each slow step">Tap Tempo (Slows)</button>
+      <button id="tap" title="Tap once on each slow step">Tap Slows for Tempo</button>
     </div>
 
-    <div class="bpm-row">
+    <div class="slider-row">
       <button id="minus" aria-label="Decrease BPM">−</button>
-      <div class="bpm-slider" id="bpmSlider" role="slider" tabindex="0"
+      <div class="slider" id="bpmSlider" role="slider" tabindex="0"
            aria-label="Tempo" aria-valuemin="30" aria-valuemax="180" aria-valuenow="90">
-        <div class="track"><div class="fill" id="bpmFill"></div></div>
-        <div class="ticks" id="bpmTicks"></div>
-        <div class="handle" id="bpmHandle">
+        <div class="track"><div class="fill"></div></div>
+        <div class="ticks"></div>
+        <div class="handle">
           <div class="bubble"><span id="bpmNum">90</span><small>BPM</small></div>
         </div>
       </div>
@@ -143,17 +144,27 @@
       <input type="text" id="ytUrl" placeholder="Paste a YouTube link or video ID">
       <button id="loadYt">Load</button>
     </div>
-    <div class="row">
-      <label for="ytVol">Video volume</label>
-      <input type="range" id="ytVol" min="0" max="100" value="80">
+    <div class="delay-head">
+      <label id="delayLabel" title="Clicks land before the music? Increase it. After? Decrease it. ([ and ] keys)">Video delay</label>
+      <button id="delayReset">Reset</button>
+    </div>
+    <div class="slider-row">
+      <button id="delayMinus" aria-label="Decrease video delay">−</button>
+      <div class="slider" id="delaySlider" role="slider" tabindex="0"
+           aria-labelledby="delayLabel" aria-valuemin="-500" aria-valuemax="500" aria-valuenow="0">
+        <div class="track"><div class="fill"></div></div>
+        <div class="ticks"></div>
+        <div class="handle">
+          <div class="bubble"><span id="delayNum">0</span><small>ms</small></div>
+        </div>
+      </div>
+      <button id="delayPlus" aria-label="Increase video delay">+</button>
     </div>
     <p class="hint" id="ytMsg">Clicks start and stop with the video.</p>
     <div id="playerWrap"><div id="player"></div></div>
-    <div class="row delay-row">
-      <label for="delay" title="Clicks land before the music? Increase it. After? Decrease it. ([ and ] keys)">Video delay</label>
-      <input type="range" id="delay" min="-500" max="500" step="10" value="0">
-      <span class="offset" id="delayNum">0 ms</span>
-      <button id="delayReset">Reset</button>
+    <div class="row vol-row">
+      <label for="ytVol">Video volume</label>
+      <input type="range" id="ytVol" min="0" max="100" value="80">
     </div>
   </section>
 </main>
@@ -269,52 +280,66 @@ function stop() {
   $('playBtn').textContent = '▶ Play';
 }
 
-// ---------- BPM slider ----------
-const MIN_BPM = 60, MAX_BPM = 360;
-const slider = $('bpmSlider');
-
-(function buildTicks() {
-  const ticks = $('bpmTicks');
-  for (let v = MIN_BPM; v <= MAX_BPM; v += 10) {
-    const pct = (v - MIN_BPM) / (MAX_BPM - MIN_BPM) * 100;
-    const major = v % 60 === 0;
+// ---------- Slider (shared by tempo and video delay) ----------
+// o: min, max, minor/major tick spacing, tickLabel(v), fillFrom (value the fill
+// grows from), get() / set(v) for the value, keyStep / pageStep for the keyboard.
+function makeSlider(el, o) {
+  const pct = v => (v - o.min) / (o.max - o.min) * 100;
+  const ticks = el.querySelector('.ticks');
+  for (let v = o.min; v <= o.max; v += o.minor) {
+    const major = (v - o.min) % o.major === 0;
     ticks.insertAdjacentHTML('beforeend',
-      `<div class="tick${major ? ' major' : ''}" style="left:${pct}%"></div>` +
-      (major ? `<div class="tick-label" style="left:${pct}%">${shown(v)}</div>` : ''));
+      `<div class="tick${major ? ' major' : ''}" style="left:${pct(v)}%"></div>` +
+      (major ? `<div class="tick-label" style="left:${pct(v)}%">${o.tickLabel(v)}</div>` : ''));
   }
-})();
+  const fromPointer = e => {
+    const r = el.getBoundingClientRect();
+    return o.min + Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * (o.max - o.min);
+  };
+  el.addEventListener('pointerdown', e => {
+    el.setPointerCapture(e.pointerId);
+    el.focus();
+    o.set(fromPointer(e));
+  });
+  el.addEventListener('pointermove', e => {
+    if (el.hasPointerCapture(e.pointerId)) o.set(fromPointer(e));
+  });
+  el.addEventListener('keydown', e => {
+    const k = o.keyStep, pg = o.pageStep;
+    const step = { ArrowRight: k, ArrowUp: k, ArrowLeft: -k, ArrowDown: -k, PageUp: pg, PageDown: -pg }[e.key];
+    if (step) { e.preventDefault(); e.stopPropagation(); o.set(o.get() + step); }
+    else if (e.key === 'Home') { e.preventDefault(); o.set(o.min); }
+    else if (e.key === 'End') { e.preventDefault(); o.set(o.max); }
+  });
+  const num = el.querySelector('.bubble span');
+  return {
+    // Move the handle to `v` and show `text` in the bubble.
+    render(v, text) {
+      const from = pct(o.fillFrom ?? o.min), at = pct(v);
+      el.style.setProperty('--pct', at + '%');
+      el.style.setProperty('--fill-left', Math.min(from, at) + '%');
+      el.style.setProperty('--fill-width', Math.abs(at - from) + '%');
+      el.setAttribute('aria-valuenow', text);
+      num.textContent = text;
+    },
+  };
+}
 
+// ---------- Tempo ----------
 // `bpm` is the internal quick rate that drives the timing. The display shows
 // half of it (the song's tempo, one beat per slow), so keep `bpm` even and
 // step it by 2 to move the display by 1.
+const MIN_BPM = 60, MAX_BPM = 360;
 function shown(v) { return v / 2; }
+const bpmSlider = makeSlider($('bpmSlider'), {
+  min: MIN_BPM, max: MAX_BPM, minor: 10, major: 60, tickLabel: shown,
+  get: () => bpm, set: v => setBpm(v), keyStep: 2, pageStep: 20,
+});
 function setBpm(v) {
   bpm = Math.max(MIN_BPM, Math.min(MAX_BPM, 2 * Math.round(v / 2)));
-  slider.style.setProperty('--pct', (bpm - MIN_BPM) / (MAX_BPM - MIN_BPM) * 100 + '%');
-  slider.setAttribute('aria-valuenow', shown(bpm));
-  $('bpmNum').textContent = shown(bpm);
+  bpmSlider.render(bpm, shown(bpm));
 }
 setBpm(bpm);
-
-function bpmFromPointer(e) {
-  const r = slider.getBoundingClientRect();
-  const pct = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-  return MIN_BPM + pct * (MAX_BPM - MIN_BPM);
-}
-slider.addEventListener('pointerdown', e => {
-  slider.setPointerCapture(e.pointerId);
-  slider.focus();
-  setBpm(bpmFromPointer(e));
-});
-slider.addEventListener('pointermove', e => {
-  if (slider.hasPointerCapture(e.pointerId)) setBpm(bpmFromPointer(e));
-});
-slider.addEventListener('keydown', e => {
-  const step = { ArrowRight: 2, ArrowUp: 2, ArrowLeft: -2, ArrowDown: -2, PageUp: 20, PageDown: -20 }[e.key];
-  if (step) { e.preventDefault(); e.stopPropagation(); setBpm(bpm + step); }
-  else if (e.key === 'Home') { e.preventDefault(); setBpm(MIN_BPM); }
-  else if (e.key === 'End') { e.preventDefault(); setBpm(MAX_BPM); }
-});
 
 $('playBtn').onclick = () => playing ? stop() : start();
 $('minus').onclick = () => setBpm(bpm - 2);
@@ -361,10 +386,16 @@ function setDelay(ms) {
   ms = Math.max(-500, Math.min(500, Math.round(ms / 10) * 10));
   if (playing) nextTime += (ms - delayMs) / 1000;
   delayMs = ms;
-  $('delay').value = ms;
-  $('delayNum').textContent = (ms > 0 ? '+' : '') + ms + ' ms';
+  delaySlider.render(ms, (ms > 0 ? '+' : '') + ms);
 }
-$('delay').oninput = e => setDelay(+e.target.value);
+const delaySlider = makeSlider($('delaySlider'), {
+  min: -500, max: 500, minor: 50, major: 250, fillFrom: 0,
+  tickLabel: v => (v > 0 ? '+' : '') + v,
+  get: () => delayMs, set: v => setDelay(v), keyStep: 10, pageStep: 50,
+});
+setDelay(0);
+$('delayMinus').onclick = () => setDelay(delayMs - 10);
+$('delayPlus').onclick = () => setDelay(delayMs + 10);
 $('delayReset').onclick = () => setDelay(0);
 
 // ---------- YouTube ----------
