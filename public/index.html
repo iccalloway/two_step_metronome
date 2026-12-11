@@ -17,6 +17,9 @@
   }
   main { width: 100%; max-width: 720px; display: grid; gap: 16px; }
   h1 { margin: 0; font-size: 1.6rem; letter-spacing: .02em; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .master { display: flex; align-items: center; gap: 8px; }
+  .master input[type=range] { width: 110px; min-width: 0; flex: none; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
   h2 { margin: 0 0 12px; font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); }
 
@@ -41,7 +44,6 @@
   button:hover { filter: brightness(1.2); }
   button.primary { background: var(--accent); color: #1d1a17; min-width: 110px; }
   .offset { min-width: 6ch; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
-  button.both { width: 100%; padding: 16px; font-size: 1.1rem; }
   input[type=range] { flex: 1; min-width: 160px; accent-color: var(--accent); }
 
   /* BPM slider: track + fill + handle with value bubble + ticks */
@@ -89,11 +91,18 @@
   #playerWrap { margin-top: 14px; aspect-ratio: 16/9; background: #000; border-radius: 8px; overflow: hidden; display: none; }
   #playerWrap iframe, #player { width: 100%; height: 100%; }
   .err { color: #ff8a70; }
+  .delay-row { margin-top: 14px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Two-Step Metronome</h1>
+  <header class="top">
+    <h1>Two-Step Metronome</h1>
+    <div class="master">
+      <label for="masterVol">Volume</label>
+      <input type="range" id="masterVol" min="0" max="100" value="100">
+    </div>
+  </header>
 
   <section>
     <h2>Metronome</h2>
@@ -106,7 +115,7 @@
 
     <div class="row">
       <button id="playBtn" class="primary">▶ Play</button>
-      <button id="tap" title="Tap once on each slow step">Tap the slows</button>
+      <button id="tap" title="Tap once on each slow step">Tap Tempo (Slows)</button>
     </div>
 
     <div class="bpm-row">
@@ -138,18 +147,15 @@
       <label for="ytVol">Video volume</label>
       <input type="range" id="ytVol" min="0" max="100" value="80">
     </div>
-    <div class="row">
-      <label>Line up clicks</label>
-      <button id="nudgeEarly" title="Shift clicks 10 ms earlier ([ key). Shift-click for 50 ms.">◀ Earlier</button>
-      <span class="offset" id="offsetNum">0 ms</span>
-      <button id="nudgeLate" title="Shift clicks 10 ms later (] key). Shift-click for 50 ms.">Later ▶</button>
-      <button id="nudgeReset">Reset</button>
-    </div>
-    <p class="hint" id="ytMsg">Set the tempo by tapping the slows, then use “Play both” below.</p>
+    <p class="hint" id="ytMsg">Clicks start and stop with the video.</p>
     <div id="playerWrap"><div id="player"></div></div>
+    <div class="row delay-row">
+      <label for="delay" title="Clicks land before the music? Increase it. After? Decrease it. ([ and ] keys)">Video delay</label>
+      <input type="range" id="delay" min="-500" max="500" step="10" value="0">
+      <span class="offset" id="delayNum">0 ms</span>
+      <button id="delayReset">Reset</button>
+    </div>
   </section>
-
-  <button id="bothBtn" class="primary both">▶ Play both</button>
 </main>
 
 <script>
@@ -163,7 +169,7 @@ const PATTERN = [
 const LOOKAHEAD_MS = 25, SCHEDULE_AHEAD = 0.12;
 
 let ctx = null, master = null;
-let bpm = 180, playing = false, offsetMs = 0;
+let bpm = 180, playing = false;
 let stepIdx = 0, nextTime = 0;
 const visualQueue = [];
 
@@ -174,8 +180,8 @@ function ensureAudio() {
   if (!ctx) {
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain();
-    master.gain.value = $('vol').value / 100;
     master.connect(ctx.destination);
+    applyVolumes();
   }
   if (ctx.state === 'suspended') ctx.resume();
 }
@@ -212,6 +218,7 @@ function scheduler() {
     visualQueue.push({ i: stepIdx, t: nextTime });
     advance();
   }
+  if (locked) trackVideo();
 }
 
 // The look-ahead tick runs in a Web Worker: browsers throttle timers in
@@ -233,15 +240,10 @@ function draw() {
   requestAnimationFrame(draw);
 }
 
-function start() {
-  ensureAudio();
-  if (playing) return;
+function begin(i, t) {
   playing = true;
-  stepIdx = 0;
-  // Apply the saved nudge offset. If it's so early that the first click would be
-  // in the past, start one full pattern (6 beats) later to keep the same alignment.
-  nextTime = ctx.currentTime + 0.06 + offsetMs / 1000;
-  while (nextTime < ctx.currentTime + 0.02) nextTime += 6 * 60 / bpm;
+  stepIdx = i;
+  nextTime = t;
   visualQueue.length = 0;
   scheduler();
   tickWorker.postMessage('start');
@@ -249,8 +251,19 @@ function start() {
   $('playBtn').textContent = '❚❚ Pause';
 }
 
+// Manual start. While the video is playing, this also sets where the pattern
+// starts: press Play on the beat you want QUICK 1 to land on.
+function start() {
+  ensureAudio();
+  if (playing) return;
+  if (videoPlaying()) return startLocked(true);
+  locked = false;
+  begin(0, ctx.currentTime + 0.06);
+}
+
 function stop() {
   playing = false;
+  locked = false;
   tickWorker.postMessage('stop');
   stepEls.forEach(el => el.classList.remove('on'));
   $('playBtn').textContent = '▶ Play';
@@ -306,7 +319,14 @@ slider.addEventListener('keydown', e => {
 $('playBtn').onclick = () => playing ? stop() : start();
 $('minus').onclick = () => setBpm(bpm - 2);
 $('plus').onclick = () => setBpm(bpm + 2);
-$('vol').oninput = e => { if (master) master.gain.value = e.target.value / 100; };
+// Master volume scales both the clicks and the video.
+function applyVolumes() {
+  const g = $('masterVol').value / 100;
+  if (master) master.gain.value = $('vol').value / 100 * g;
+  if (player && player.setVolume) player.setVolume(Math.round($('ytVol').value * g));
+}
+$('vol').oninput = applyVolumes;
+$('masterVol').oninput = applyVolumes;
 
 // Tap tempo: average the intervals of the last few taps.
 let taps = [];
@@ -329,20 +349,23 @@ document.addEventListener('keydown', e => {
   else if (e.code === 'ArrowUp') { e.preventDefault(); setBpm(bpm + 2); }
   else if (e.code === 'ArrowDown') { e.preventDefault(); setBpm(bpm - 2); }
   else if (e.key === 't' || e.key === 'T') tap();
-  else if (e.key === '[') nudge(e.shiftKey ? -50 : -10);
-  else if (e.key === ']') nudge(e.shiftKey ? 50 : 10);
+  else if (e.key === '[') setDelay(delayMs - 10);
+  else if (e.key === ']') setDelay(delayMs + 10);
 });
 
-// Nudge: shift the beat grid earlier/later without changing tempo.
-// Clicks already booked (the next ~120 ms) play as booked; the shift applies after them.
-function nudge(ms) {
-  offsetMs += ms;
-  if (playing) nextTime += ms / 1000;
-  $('offsetNum').textContent = (offsetMs > 0 ? '+' : '') + offsetMs + ' ms';
+// ---------- Video delay ----------
+// Positive values play the clicks later, to match a video whose sound lags.
+// Changing it shifts the running beat grid without changing tempo.
+let delayMs = 0;
+function setDelay(ms) {
+  ms = Math.max(-500, Math.min(500, Math.round(ms / 10) * 10));
+  if (playing) nextTime += (ms - delayMs) / 1000;
+  delayMs = ms;
+  $('delay').value = ms;
+  $('delayNum').textContent = (ms > 0 ? '+' : '') + ms + ' ms';
 }
-$('nudgeEarly').onclick = e => nudge(e.shiftKey ? -50 : -10);
-$('nudgeLate').onclick = e => nudge(e.shiftKey ? 50 : 10);
-$('nudgeReset').onclick = () => nudge(-offsetMs);
+$('delay').oninput = e => setDelay(+e.target.value);
+$('delayReset').onclick = () => setDelay(0);
 
 // ---------- YouTube ----------
 let player = null, ytReady = false, pendingId = null;
@@ -372,12 +395,13 @@ function parseYouTubeId(input) {
 
 function createPlayer(id) {
   $('playerWrap').style.display = 'block';
+  anchorVT = null; // new song: the pattern starts wherever it first plays
   if (player) { player.cueVideoById(id); return; }
   player = new YT.Player('player', {
     videoId: id,
     playerVars: { playsinline: 1, rel: 0 },
     events: {
-      onReady: () => player.setVolume(+$('ytVol').value),
+      onReady: applyVolumes,
       onStateChange: onVideoState,
       onError: e => msg(`YouTube couldn't play this video (error ${e.data}). Some videos block embedding; try another upload.`, true),
     },
@@ -392,44 +416,72 @@ function msg(text, isErr) {
 $('loadYt').onclick = () => {
   const id = parseYouTubeId($('ytUrl').value);
   if (!id) return msg("That doesn't look like a YouTube link.", true);
-  msg('');
+  ensureAudio(); // create audio during this click so the video can start the clicks later
+  msg('Clicks start and stop with the video.');
   if (ytReady) createPlayer(id); else pendingId = id;
 };
 $('ytUrl').addEventListener('keydown', e => { if (e.key === 'Enter') $('loadYt').click(); });
-$('ytVol').oninput = e => { if (player && player.setVolume) player.setVolume(+e.target.value); };
+$('ytVol').oninput = applyVolumes;
 
 function videoPlaying() {
   return player && player.getPlayerState && player.getPlayerState() === YT.PlayerState.PLAYING;
 }
-// "Play both" starts the video first and starts the clicks only once YouTube
-// reports the video is actually playing, so buffering delay doesn't offset them.
-let waitingForVideo = false;
+// ---------- Lock clicks to the video ----------
+// While the video plays, the click grid is tied to the song's position, so
+// pausing, resuming or seeking picks the pattern up where the song is.
+const STEP_START = [0, 1, 2, 4]; // beat where each step begins in the 6-beat pattern
+const PATTERN_BEATS = 6;
+let locked = false;   // clicks are following the video
+let anchorVT = null;  // a video time (s) where the pattern starts (QUICK 1)
+let videoOffset = 0;  // video time ≈ ctx.currentTime + videoOffset while playing
+let offsetSamples = [], lockedAt = 0;
+
+const beatSec = () => 60 / bpm;
+// The song time a click at audio time `a` marks, after the video delay.
+const toVideo = a => a - delayMs / 1000 + videoOffset;
+const readOffset = () => player.getCurrentTime() - ctx.currentTime;
+
+function startLocked(newAnchor) {
+  ensureAudio();
+  videoOffset = readOffset();
+  offsetSamples = [videoOffset];
+  lockedAt = ctx.currentTime;
+  const lead = ctx.currentTime + 0.06;
+  const v = toVideo(lead);
+  if (newAnchor || anchorVT === null) anchorVT = v;
+  // Where in the 6-beat pattern the song is at `lead`, then the next step from there.
+  const pos = (((v - anchorVT) / beatSec()) % PATTERN_BEATS + PATTERN_BEATS) % PATTERN_BEATS;
+  let i = STEP_START.findIndex(b => b >= pos - 1e-6);
+  const target = i === -1 ? PATTERN_BEATS : STEP_START[i];
+  if (i === -1) i = 0;
+  begin(i, lead + (target - pos) * beatSec());
+  locked = true;
+}
+
+// Runs on every scheduler tick while locked.
+function trackVideo() {
+  // YouTube's reported time is a little jittery, so for the first 2 s after
+  // locking, take the median of many readings and shift the grid to match.
+  if (ctx.currentTime - lockedAt < 2) {
+    offsetSamples.push(readOffset());
+    const sorted = [...offsetSamples].sort((a, b) => a - b);
+    const median = sorted[sorted.length >> 1];
+    nextTime -= median - videoOffset; // video further ahead than thought -> clicks earlier
+    videoOffset = median;
+  }
+  // Remember where the running grid sits in the song (follows BPM and delay changes).
+  anchorVT = toVideo(nextTime) - STEP_START[stepIdx] * beatSec();
+}
+
 function onVideoState(e) {
-  if (waitingForVideo && e.data === YT.PlayerState.PLAYING) {
-    waitingForVideo = false;
-    start();
-  }
-  syncBothButton();
-}
-function syncBothButton() {
-  $('bothBtn').textContent = waitingForVideo ? 'Starting…'
-    : (playing || videoPlaying()) ? '❚❚ Pause both' : '▶ Play both';
-}
-$('bothBtn').onclick = () => {
-  if (waitingForVideo || playing || videoPlaying()) {
-    waitingForVideo = false;
+  const S = YT.PlayerState;
+  if (e.data === S.PLAYING) {
+    if (playing) stop();
+    startLocked(false);
+  } else if ((e.data === S.PAUSED || e.data === S.BUFFERING || e.data === S.ENDED) && locked) {
     stop();
-    if (player && player.pauseVideo) player.pauseVideo();
-  } else if (player && player.playVideo) {
-    ensureAudio(); // unlock audio during the click, before the async start
-    waitingForVideo = true;
-    player.playVideo();
-  } else {
-    start();
   }
-  syncBothButton();
-};
-$('playBtn').addEventListener('click', syncBothButton);
+}
 </script>
 </body>
 </html>
