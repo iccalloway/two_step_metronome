@@ -57,7 +57,6 @@ function scheduler() {
     visualQueue.push({ i: stepIdx, t: nextTime });
     advance();
   }
-  if (locked) trackVideo();
 }
 
 // The look-ahead tick runs in a Web Worker: browsers throttle timers in
@@ -90,19 +89,14 @@ function begin(i, t) {
   $('playBtn').textContent = '❚❚ Pause';
 }
 
-// Manual start. While the video is playing, this also sets where the pattern
-// starts: press Play on the beat you want QUICK 1 to land on.
 function start() {
   ensureAudio();
   if (playing) return;
-  if (videoPlaying()) return startLocked(true);
-  locked = false;
   begin(0, ctx.currentTime + 0.06);
 }
 
 function stop() {
   playing = false;
-  locked = false;
   tickWorker.postMessage('stop');
   stepEls.forEach(el => el.classList.remove('on'));
   $('playBtn').textContent = '▶ Play';
@@ -207,12 +201,13 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- Video delay ----------
-// Positive values play the clicks later, to match a video whose sound lags.
-// Changing it shifts the running beat grid without changing tempo.
+// How far the video runs behind the clicks. Positive values move the clicks
+// earlier (the video is "delayed" relative to them); negative values move them
+// later. Changing it shifts the running beat grid without changing tempo.
 let delayMs = 0;
 function setDelay(ms) {
   ms = Math.max(-500, Math.min(500, Math.round(ms / 10) * 10));
-  if (playing) nextTime += (ms - delayMs) / 1000;
+  if (playing) nextTime -= (ms - delayMs) / 1000;
   delayMs = ms;
   delaySlider.render(ms, (ms > 0 ? '+' : '') + ms);
 }
@@ -255,14 +250,12 @@ function parseYouTubeId(input) {
 function createPlayer(id) {
   $('playerWrap').style.display = 'block';
   document.body.classList.add('has-video');
-  anchorVT = null; // new song: the pattern starts wherever it first plays
   if (player) { player.cueVideoById(id); return; }
   player = new YT.Player('player', {
     videoId: id,
     playerVars: { playsinline: 1, rel: 0 },
     events: {
       onReady: applyVolumes,
-      onStateChange: onVideoState,
       onError: e => msg(`YouTube couldn't play this video (error ${e.data}). Some videos block embedding; try another upload.`, true),
     },
   });
@@ -276,69 +269,8 @@ function msg(text, isErr) {
 $('loadYt').onclick = () => {
   const id = parseYouTubeId($('ytUrl').value);
   if (!id) return msg("That doesn't look like a YouTube link.", true);
-  ensureAudio(); // create audio during this click so the video can start the clicks later
-  msg('Clicks start and stop with the video.');
+  msg('');
   if (ytReady) createPlayer(id); else pendingId = id;
 };
 $('ytUrl').addEventListener('keydown', e => { if (e.key === 'Enter') $('loadYt').click(); });
 $('ytVol').oninput = applyVolumes;
-
-function videoPlaying() {
-  return player && player.getPlayerState && player.getPlayerState() === YT.PlayerState.PLAYING;
-}
-// ---------- Lock clicks to the video ----------
-// While the video plays, the click grid is tied to the song's position, so
-// pausing, resuming or seeking picks the pattern up where the song is.
-const STEP_START = [0, 1, 2, 4]; // beat where each step begins in the 6-beat pattern
-const PATTERN_BEATS = 6;
-let locked = false;   // clicks are following the video
-let anchorVT = null;  // a video time (s) where the pattern starts (QUICK 1)
-let videoOffset = 0;  // video time ≈ ctx.currentTime + videoOffset while playing
-let offsetSamples = [], lockedAt = 0;
-
-const beatSec = () => 60 / bpm;
-// The song time a click at audio time `a` marks, after the video delay.
-const toVideo = a => a - delayMs / 1000 + videoOffset;
-const readOffset = () => player.getCurrentTime() - ctx.currentTime;
-
-function startLocked(newAnchor) {
-  ensureAudio();
-  videoOffset = readOffset();
-  offsetSamples = [videoOffset];
-  lockedAt = ctx.currentTime;
-  const lead = ctx.currentTime + 0.06;
-  const v = toVideo(lead);
-  if (newAnchor || anchorVT === null) anchorVT = v;
-  // Where in the 6-beat pattern the song is at `lead`, then the next step from there.
-  const pos = (((v - anchorVT) / beatSec()) % PATTERN_BEATS + PATTERN_BEATS) % PATTERN_BEATS;
-  let i = STEP_START.findIndex(b => b >= pos - 1e-6);
-  const target = i === -1 ? PATTERN_BEATS : STEP_START[i];
-  if (i === -1) i = 0;
-  begin(i, lead + (target - pos) * beatSec());
-  locked = true;
-}
-
-// Runs on every scheduler tick while locked.
-function trackVideo() {
-  // YouTube's reported time is a little jittery, so for the first 2 s after
-  // locking, take the median of many readings and shift the grid to match.
-  if (ctx.currentTime - lockedAt < 2) {
-    offsetSamples.push(readOffset());
-    const sorted = [...offsetSamples].sort((a, b) => a - b);
-    const median = sorted[sorted.length >> 1];
-    nextTime -= median - videoOffset; // video further ahead than thought -> clicks earlier
-    videoOffset = median;
-  }
-  // Remember where the running grid sits in the song (follows BPM and delay changes).
-  anchorVT = toVideo(nextTime) - STEP_START[stepIdx] * beatSec();
-}
-
-function onVideoState(e) {
-  const S = YT.PlayerState;
-  if (e.data === S.PLAYING) {
-    if (playing) stop();
-    startLocked(false);
-  } else if ((e.data === S.PAUSED || e.data === S.BUFFERING || e.data === S.ENDED) && locked) {
-    stop();
-  }
-}

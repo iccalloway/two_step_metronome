@@ -55,8 +55,10 @@
       <input type="text" id="ytUrl" placeholder="Paste a YouTube link or video ID">
       <button id="loadYt">Load</button>
     </div>
+    <p class="hint" id="ytMsg"></p>
+    <div id="playerWrap"><div id="player"></div></div>
     <div class="delay-head video-only">
-      <label id="delayLabel" title="Clicks land before the music? Increase it. After? Decrease it. ([ and ] keys)">Video delay</label>
+      <label id="delayLabel" title="Positive: the video runs behind, so the clicks move earlier. Negative: the clicks move later. ([ and ] keys)">Video delay</label>
       <button id="delayReset">Reset</button>
     </div>
     <div class="slider-row video-only">
@@ -71,8 +73,6 @@
       </div>
       <button id="delayPlus" aria-label="Increase video delay">+</button>
     </div>
-    <p class="hint" id="ytMsg">Clicks start and stop with the video.</p>
-    <div id="playerWrap"><div id="player"></div></div>
     <div class="row vol-row video-only">
       <label for="ytVol">Video volume</label>
       <input type="range" id="ytVol" min="0" max="100" value="80">
